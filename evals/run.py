@@ -217,9 +217,10 @@ def check_jaeger_spans_per_stage(ctx: dict) -> None:
             problems.append("sem span de consulta ao cache")
         if not any(re.search(r"retriev|search|busca", n, re.I) for n in names):
             problems.append("sem span de busca de trechos")
-        llm = [s for s in spans if "gen_ai.request.model" in tags(s)]
+        llm = [s for s in spans if "gen_ai.request.model" in tags(s)
+               and (tags(s).get("gen_ai.operation.name") == "chat" or s["operationName"].startswith("chat"))]
         if not llm:
-            problems.append("sem span de chamada ao modelo com gen_ai.request.model")
+            problems.append("sem span de chamada ao modelo (chat) com gen_ai.request.model")
         else:
             missing = [a for a in GENAI_ATTRS if a not in tags(llm[0])]
             if missing:
