@@ -71,10 +71,13 @@ def ask(body: AskRequest,
         personal = bool(x_employee_id and hr.is_personal(question))
         cacheable = not personal
         span.set_attribute("app.question.personal", personal)
+        # Versão da base lida antes do retrieval: a resposta fica guardada sob a base que a produziu.
+        version = cache.kb_version(tenant_id)
+        span.set_attribute("app.kb_version", version)
 
         with tracer.start_as_current_span("cache.exact.lookup") as step:
             step.set_attribute("app.cache.cacheable", cacheable)
-            cached = cache.get_exact(tenant_id, question) if cacheable else None
+            cached = cache.get_exact(tenant_id, version, question) if cacheable else None
             step.set_attribute("app.cache.hit", cached is not None)
         if cached is not None:
             return respond(cached, "exact_cache")
@@ -82,7 +85,7 @@ def ask(body: AskRequest,
         embedding = llm.embed([question])[0]
         with tracer.start_as_current_span("cache.semantic.lookup") as step:
             step.set_attribute("app.cache.cacheable", cacheable)
-            semantic = cache.get_semantic(tenant_id, embedding) if cacheable else None
+            semantic = cache.get_semantic(tenant_id, version, embedding) if cacheable else None
             step.set_attribute("app.cache.hit", semantic is not None)
             if semantic is not None:
                 step.set_attribute("app.cache.similarity", semantic[1])
@@ -111,8 +114,8 @@ def ask(body: AskRequest,
 
         if cacheable:
             with tracer.start_as_current_span("cache.write"):
-                cache.put_exact(tenant_id, question, response)
-                cache.put_semantic(tenant_id, question, embedding, response)
+                cache.put_exact(tenant_id, version, question, response)
+                cache.put_semantic(tenant_id, version, question, embedding, response)
 
         return respond(response, "model")
 
