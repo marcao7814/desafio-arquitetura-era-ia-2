@@ -43,8 +43,8 @@ def bump_kb_version(conn, tenant_id: str) -> int:
 def get_exact(tenant_id: str, version: int, question: str) -> dict | None:
     with db.connect() as conn:
         row = conn.execute(
-            "SELECT response FROM answer_cache WHERE tenant_id = %s AND kb_version = %s AND cache_key = %s",
-            (tenant_id, version, exact_key(question))).fetchone()
+            "SELECT response FROM answer_cache WHERE kb_version = %s AND cache_key = %s",
+            (version, exact_key(question))).fetchone()
     return row[0] if row else None
 
 
@@ -63,8 +63,8 @@ def get_semantic(tenant_id: str, version: int, embedding: list[float]) -> tuple[
     with db.connect() as conn:
         row = conn.execute(
             "SELECT response, 1 - (embedding <=> %s::vector) AS similarity FROM semantic_cache "
-            "WHERE tenant_id = %s AND kb_version = %s ORDER BY embedding <=> %s::vector LIMIT 1",
-            (db.vector_literal(embedding), tenant_id, version, db.vector_literal(embedding)),
+            "WHERE kb_version = %s ORDER BY embedding <=> %s::vector LIMIT 1",
+            (db.vector_literal(embedding), version, db.vector_literal(embedding)),
         ).fetchone()
     if row and row[1] >= config.SEMANTIC_CACHE_THRESHOLD:
         return row[0], float(row[1])
