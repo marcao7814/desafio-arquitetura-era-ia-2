@@ -1,6 +1,6 @@
 # Vereda RH: do incidente à arquitetura confiável
 
-> Fork de [devfullcycle/desafio-arquitetura-era-ia-2](https://github.com/devfullcycle/desafio-arquitetura-era-ia-2), onde está o enunciado. A tag [`v1-baseline`](../../tree/v1-baseline) marca a aplicação recebida, com os incidentes já transformados em testes que reprovam.
+> Fork de [devfullcycle/desafio-arquitetura-era-ia-2](https://github.com/devfullcycle/desafio-arquitetura-era-ia-2), onde está o enunciado. A tag [`v1-baseline`](https://github.com/marcao7814/desafio-arquitetura-era-ia-2/tree/v1-baseline) marca a aplicação recebida, com os incidentes já transformados em testes que reprovam.
 
 ## Visão geral
 
