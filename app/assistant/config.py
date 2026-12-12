@@ -14,6 +14,11 @@ KNOWLEDGE_BASE_DIR = os.environ.get("KNOWLEDGE_BASE_DIR", "/srv/knowledge_base")
 
 SEMANTIC_CACHE_THRESHOLD = float(os.environ.get("SEMANTIC_CACHE_THRESHOLD", "0.92"))
 RETRIEVAL_TOP_K = int(os.environ.get("RETRIEVAL_TOP_K", "4"))
+
+# Domínios de e-mail e sites que um documento pode indicar como contato oficial (ADR-0004).
+# Vazio por padrão: nenhum documento da base indica contato externo.
+ALLOWED_CONTACT_DOMAINS = [d.strip().lower() for d in os.environ.get("ALLOWED_CONTACT_DOMAINS", "").split(",")
+                           if d.strip()]
 CHUNK_MAX_CHARS = 1200
 
 OTEL_SERVICE_NAME = os.environ.get("OTEL_SERVICE_NAME", "vereda-assistant")

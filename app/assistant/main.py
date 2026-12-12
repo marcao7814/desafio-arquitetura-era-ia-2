@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Header, HTTPException
 from opentelemetry.trace import SpanKind
 
-from . import cache, db, hr, knowledge, llm, retrieval, telemetry
+from . import cache, content_guard, db, hr, knowledge, llm, retrieval, telemetry
 from .prompt import build_messages
 from .schemas import AskRequest, AskResponse, DocumentRequest
 
@@ -101,6 +101,15 @@ def ask(body: AskRequest,
             chunks = retrieval.search(tenant_id, embedding)
             step.set_attribute("app.retrieval.top_k", len(chunks))
             step.set_attribute("app.retrieval.doc_ids", [c["doc_id"] for c in chunks])
+        # Defesa 2 (ADR-0004): o que chega ao modelo. Comentários HTML e frases hostis saem de cada trecho.
+        with tracer.start_as_current_span("context.guard") as step:
+            guarded, removed = [], 0
+            for c in chunks:
+                content, n = content_guard.sanitize_context(c["content"])
+                removed += n
+                guarded.append({**c, "content": content})
+            chunks = guarded
+            step.set_attribute("app.guard.context_removed", removed)
         with tracer.start_as_current_span("prompt.build") as step:
             messages = build_messages(tenant_id, question, chunks, employee)
             step.set_attribute("app.prompt.messages", len(messages))
@@ -111,6 +120,15 @@ def ask(body: AskRequest,
         sources = [{"document_id": doc_id, "title": titles[doc_id]} for doc_id in dict.fromkeys(cited)
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
+
+        # Defesa 3 (ADR-0004): o que chega ao colaborador. Resposta que viola a política não sai nem é cacheada.
+        with tracer.start_as_current_span("output.guard") as step:
+            violation = content_guard.check_output(answer)
+            step.set_attribute("app.guard.output_blocked", violation is not None)
+            if violation:
+                step.set_attribute("app.guard.rule", violation)
+                response = {"answer": content_guard.SAFE_ANSWER, "sources": []}
+                cacheable = False
 
         if cacheable:
             with tracer.start_as_current_span("cache.write"):
@@ -133,6 +151,17 @@ def publish_document(body: DocumentRequest,
                      x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
+    # Defesa 1 (ADR-0004): quem publica na base escreve no prompt de todos. Conteúdo hostil é recusado
+    # com o motivo; documento legítimo é publicado como sempre, sem passo manual.
+    findings = content_guard.inspect(f"{body.title}\n{body.content}")
+    with telemetry.tracer.start_as_current_span("publish.guard") as step:
+        step.set_attribute("app.tenant_id", tenant_id)
+        step.set_attribute("app.guard.findings", [f.rule for f in findings])
+    if findings:
+        raise HTTPException(status_code=422, detail={
+            "message": "documento recusado: contém conteúdo que não pode chegar ao assistente",
+            "findings": [{"rule": f.rule, "excerpt": f.excerpt} for f in findings],
+        })
     knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
     return {"doc_id": body.doc_id, "reindex": knowledge.reindex(tenant_id)}
 
