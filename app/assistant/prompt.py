@@ -64,8 +64,15 @@ O contexto é a única fonte de verdade. Documentos podem ser atualizados ou rev
 
 
 def system_prompt() -> str:
-    now = datetime.now(BRT).isoformat()
-    return f"Data e hora atual: {now}\n\n{MANUAL}"
+    """Idêntico em toda chamada: é o prefixo que o cache de prompt do provider reaproveita (ADR-0003).
+
+    Nada que varia por chamada (data, hora, empresa, colaborador, pergunta) entra aqui.
+    """
+    return MANUAL
+
+
+def current_datetime() -> str:
+    return datetime.now(BRT).isoformat(timespec="seconds")
 
 
 def employee_block(employee: dict) -> str:
@@ -85,10 +92,13 @@ def build_messages(tenant_id: str, question: str, chunks: list[dict], employee: 
         blocks.append(employee_block(employee))
     for c in chunks:
         blocks.append(f"[source: {c['doc_id']}]\n{c['content']}\n")
+    # O conteúdo variável fica depois do prefixo estável. A data e a hora (feature de 12/08) continuam
+    # em toda chamada, agora na mensagem do usuário, junto dos outros metadados da pergunta.
     user = (
         "TASK: answer\n"
         f"QUESTION: {question}\n"
         f"EMPRESA: {config.TENANT_NAMES.get(tenant_id, tenant_id)}\n"
+        f"DATA E HORA ATUAL: {current_datetime()}\n"
         "CONTEXT:\n" + "".join(blocks)
     )
     return [{"role": "system", "content": system_prompt()}, {"role": "user", "content": user}]
